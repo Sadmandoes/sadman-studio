@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Sadman Studio — Shot Planner</title>
   <meta name="description" content="Sadman Studio: plan your shoot on an overhead floor plan, look through every camera in 3D, animate the blocking and build a storyboard — free, in your browser.">
   <meta name="theme-color" content="#0e0e11">
@@ -57,7 +57,7 @@
   <main class="app">
     <aside class="left">
       <div class="panel lib">
-        <div class="panel-h">Library <span class="muted">click or drag</span></div>
+        <div class="panel-h">Library <span class="muted only-desk">click or drag</span><span class="muted only-mob">tap to add</span></div>
         <div id="library-list" class="scroll"></div>
       </div>
       <div class="panel inv">
@@ -69,6 +69,7 @@
     <section class="center">
       <div id="plan-tools" class="plan-tools"></div>
       <div class="plan-wrap"><canvas id="plan"></canvas></div>
+      <div id="sel-bar" class="sel-bar"></div>
       <div class="plan-foot">
         <span id="plan-hint" class="hint"></span>
         <div class="zoom">
@@ -129,8 +130,13 @@
     </footer>
   </main>
 
+  <nav class="mnav" aria-label="Views">
+    <button data-view="plan" class="on"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h7v8M11 4v5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Plan</button>
+    <button data-view="vf"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 11l5-3v8l-5-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Camera</button>
+    <button data-view="lib"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Add</button>
+    <button data-view="info"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Edit</button>
+  </nav>
   <div id="toast" class="toast"></div>
-  <div class="small-screen">Sadman Studio is built for a laptop or desktop screen. Open it on a bigger display for the full planner.</div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -16,7 +16,9 @@ export function initUI() {
   buildViewfinderBar();
   buildTimeline();
   bindKeys();
+  buildMobile();
   on((what) => {
+    if (what !== 'time') renderSelBar();
     if (what === 'change' || what === 'select') { renderDetails(); renderInventory(); renderShots(); renderCamSelect(); }
     if (what === 'move' || what === 'time') updateDetailValues();
     if (what === 'tool') renderToolbar();
@@ -53,6 +55,7 @@ function buildLibrary() {
           x = p.x + Math.cos(a) * 7; y = p.y + Math.sin(a) * 7;
         } else { x += (Math.random() - 0.5) * 4; y += (Math.random() - 0.5) * 4; }
         placeNew(d.type, x, y);
+        if (isMobile()) { setView('plan'); toast(`${d.label} added — drag it into place`); }
       });
       tile.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-sadman', d.type); e.dataTransfer.effectAllowed = 'copy'; });
       grid.append(tile);
@@ -66,7 +69,7 @@ function buildLibrary() {
   }
 }
 function toolTile(tool, label, key) {
-  const b = el('button', { class: 'lib-tile tool-tile', title: `${label} (${key})`, onclick: () => setTool(tool) },
+  const b = el('button', { class: 'lib-tile tool-tile', title: `${label} (${key})`, onclick: () => { setTool(tool); if (isMobile()) setView('plan'); } },
     el('div', { class: 'tile-ico', html: '<svg viewBox="0 0 40 40"><path d="M6 32 L6 10 L30 10 L30 24" fill="none" stroke="#e7e1d7" stroke-width="4" stroke-linecap="square"/><circle cx="30" cy="24" r="3" fill="#e8b04a"/></svg>' }),
     el('span', {}, label));
   return b;
@@ -85,7 +88,7 @@ function buildToolbar() {
   const tb = $('#plan-tools');
   for (const [t, label, key, path] of TOOLS) {
     tb.append(el('button', { class: 'tool', 'data-tool': t, title: `${label} (${key})`, onclick: () => setTool(t) },
-      el('svg', { viewBox: '0 0 20 20', html: `<path d="${path}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>` }),
+      el('i', { class: 'ti', html: `<svg viewBox="0 0 20 20"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>` }),
       el('span', {}, label), el('kbd', {}, key)));
   }
   $('#zoom-in').onclick = () => zoomBy(1.25);
@@ -245,7 +248,7 @@ function renderDetails() {
   }
 
   const actions = el('div', { class: 'det-actions' });
-  if (it.type === 'camera') actions.append(el('button', { class: 'btn', onclick: () => { S.scene.settings.activeCam = it.id; setMode('cam'); renderVfMode(); emit('select'); } }, 'Look through'));
+  if (it.type === 'camera') actions.append(el('button', { class: 'btn', onclick: () => { S.scene.settings.activeCam = it.id; setMode('cam'); renderVfMode(); emit('select'); if (isMobile()) setView('vf'); } }, 'Look through'));
   if (d.anim) actions.append(el('button', { class: 'btn', title: 'Record position at the playhead (K)', onclick: () => { checkpoint(); keyNow(it); emit('change'); } }, '◆ Set key'));
   actions.append(
     el('button', { class: 'btn', title: 'Hide or show', onclick: () => { checkpoint(); it.hidden = !it.hidden; emit('change'); } }, it.hidden ? 'Show' : 'Hide'),
@@ -587,4 +590,47 @@ let toastT;
 export function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile                                                              */
+/* ------------------------------------------------------------------ */
+const mq = window.matchMedia('(max-width: 860px)');
+export const isMobile = () => mq.matches;
+export function setView(v) {
+  document.body.dataset.mview = v;
+  $$('.mnav button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  if (v === 'plan') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+function buildMobile() {
+  document.body.dataset.mview = 'plan';
+  $$('.mnav button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+  mq.addEventListener('change', () => { setView('plan'); setTimeout(fitView, 80); });
+}
+function renderSelBar() {
+  const bar = $('#sel-bar');
+  if (!bar) return;
+  bar.innerHTML = '';
+  if (S.tool === 'wall') {
+    bar.append(el('span', { class: 'sb-name' }, 'Tap to place wall corners'),
+      el('button', { class: 'btn primary sm', onclick: () => { finishWalls(); setTool('select'); } }, 'Done'));
+    bar.classList.add('on'); return;
+  }
+  if (S.tool === 'measure') {
+    bar.append(el('span', { class: 'sb-name' }, 'Drag to measure'), el('button', { class: 'btn sm', onclick: () => setTool('select') }, 'Done'));
+    bar.classList.add('on'); return;
+  }
+  const it = getItem(S.sel);
+  bar.classList.toggle('on', !!it);
+  if (!it) return;
+  const rot = (d) => () => { checkpoint(); setTransform(it, { rot: normAng(pose(it).rot + d) }); emit('change'); };
+  const canRot = it.x1 == null && it.type !== 'label';
+  bar.append(
+    el('span', { class: 'sb-name' }, it.type === 'label' ? it.p.text : it.name),
+    canRot ? el('button', { class: 'btn icon sm', title: 'Rotate left 15°', onclick: rot(-15) }, '⟲') : null,
+    canRot ? el('button', { class: 'btn icon sm', title: 'Rotate right 15°', onclick: rot(15) }, '⟳') : null,
+    it.type === 'camera' ? el('button', { class: 'btn sm', onclick: () => { S.scene.settings.activeCam = it.id; setMode('cam'); renderVfMode(); emit('select'); setView('vf'); } }, 'View') : null,
+    el('button', { class: 'btn sm', onclick: () => { setView('info'); $$('.tab')[0].click(); } }, 'Edit'),
+    el('button', { class: 'btn icon sm', title: 'Duplicate', onclick: () => duplicateItem(it.id) }, '⧉'),
+    el('button', { class: 'btn icon sm danger', title: 'Delete', onclick: () => removeItem(it.id) }, '✕'));
 }

@@ -26,6 +26,7 @@ export function initPlan(canvas) {
   cv.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
   cv.addEventListener('dblclick', onDbl);
   cv.addEventListener('wheel', onWheel, { passive: false });
   cv.addEventListener('contextmenu', (e) => { e.preventDefault(); if (wallChain) finishWalls(); });
@@ -50,6 +51,7 @@ function resize() {
   const p = cv.parentElement;
   dpr = window.devicePixelRatio || 1;
   const nw = p.clientWidth, nh = p.clientHeight;
+  if (!nw || !nh) return; // hidden (e.g. another mobile tab is showing)
   if (W) { view.ox += (nw - W) / 2; view.oy += (nh - H) / 2; }
   W = nw; H = nh;
   cv.width = W * dpr; cv.height = H * dpr;
@@ -124,7 +126,7 @@ function hitItem(it, x, y) {
   const p = pose(it), [w, d] = itemSize(it);
   const a = -p.rot * DEG, dx = x - p.x, dy = y - p.y;
   const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-  const pad = 3 / view.s;
+  const pad = (touch ? 9 : 3) / view.s;
   return Math.abs(lx) <= w / 2 + pad && Math.abs(ly) <= d / 2 + pad;
 }
 function drawOrder() {
@@ -146,7 +148,7 @@ function pick(x, y) {
 }
 function rotHandle(it) {
   const p = pose(it), [, d] = itemSize(it);
-  const r = d / 2 + 22 / view.s;
+  const r = d / 2 + (touch ? 40 : 22) / view.s;
   return [p.x + Math.sin(p.rot * DEG) * r, p.y - Math.cos(p.rot * DEG) * r];
 }
 
@@ -185,8 +187,22 @@ function snapPoint(x, y, from, shift) {
 /* ------------------------------------------------------------------ */
 function evPos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
+let touch = false;
+const HR = () => (touch ? 22 : 9);
+const pointers = new Map();
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  if (drag?.moved) emit('change');
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  drag = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: view.s, wx: (mx - view.ox) / view.s, wy: (my - view.oy) / view.s };
+}
 function onDown(e) {
-  cv.setPointerCapture?.(e.pointerId);
+  touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+  try { cv.setPointerCapture(e.pointerId); } catch { /* pointer not capturable */ }
+  const [px0, py0] = evPos(e);
+  pointers.set(e.pointerId, { x: px0, y: py0 });
+  if (pointers.size === 2) { if (wallChain && S.tool === 'wall') { /* keep chain */ } startPinch(); return; }
+  if (pointers.size > 2) return;
   const [sx, sy] = evPos(e), [x, y] = toW(sx, sy);
   if (e.button === 1 || e.button === 2 || spaceDown) {
     if (e.button === 2) return;
@@ -220,11 +236,11 @@ function onDown(e) {
   const sel = getItem(S.sel);
   if (sel && sel.type !== 'wall' && sel.type !== 'dim' && sel.type !== 'label') {
     const [hx, hy] = rotHandle(sel);
-    if (Math.hypot(hx - x, hy - y) < 9 / view.s) { drag = { mode: 'rot', it: sel, snap: JSON.stringify(S.scene), moved: false }; return; }
+    if (Math.hypot(hx - x, hy - y) < HR() / view.s) { drag = { mode: 'rot', it: sel, snap: JSON.stringify(S.scene), moved: false }; return; }
   }
   if (sel && (sel.type === 'wall' || sel.type === 'dim')) {
     for (const end of [1, 2]) {
-      if (Math.hypot(sel['x' + end] - x, sel['y' + end] - y) < 9 / view.s) { drag = { mode: 'end', it: sel, end, snap: JSON.stringify(S.scene), moved: false }; return; }
+      if (Math.hypot(sel['x' + end] - x, sel['y' + end] - y) < HR() / view.s) { drag = { mode: 'end', it: sel, end, snap: JSON.stringify(S.scene), moved: false }; return; }
     }
   }
   const hit = pick(x, y);
@@ -244,6 +260,16 @@ function onDown(e) {
 function onMove(e) {
   if (!cv) return;
   const [sx, sy] = evPos(e), [x, y] = toW(sx, sy);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: sx, y: sy });
+  if (drag?.mode === 'pinch') {
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    view.s = Math.max(3, Math.min(160, drag.s0 * Math.hypot(a.x - b.x, a.y - b.y) / drag.d0));
+    view.ox = mx - drag.wx * view.s; view.oy = my - drag.wy * view.s;
+    dirty = true; return;
+  }
+  if (drag && pointers.size && !pointers.has(e.pointerId)) return;
   hover = { x, y, shift: e.shiftKey };
   if (S.tool === 'wall' && wallChain) dirty = true;
   if (!drag) { updateCursor(x, y); return; }
@@ -287,7 +313,9 @@ function onMove(e) {
     emit('move');
   }
 }
-function onUp() {
+function onUp(e) {
+  pointers.delete(e.pointerId);
+  if (drag?.mode === 'pinch') { if (!pointers.size) drag = null; return; }
   if (!drag) return;
   if (drag.mode === 'measure' && measure) {
     if (Math.hypot(measure.x2 - measure.x1, measure.y2 - measure.y1) > 0.3) {
@@ -532,10 +560,10 @@ function drawSelection(c) {
   withItem(c, it, () => {
     c.lineWidth = 1.5 / view.s; c.setLineDash([4 / view.s, 3 / view.s]);
     c.strokeRect(-w / 2 - 3 / view.s, -d / 2 - 3 / view.s, w + 6 / view.s, d + 6 / view.s); c.setLineDash([]);
-    c.beginPath(); c.moveTo(0, -d / 2 - 3 / view.s); c.lineTo(0, -d / 2 - 22 / view.s); c.stroke();
+    c.beginPath(); c.moveTo(0, -d / 2 - 3 / view.s); c.lineTo(0, -d / 2 - (touch ? 40 : 22) / view.s); c.stroke();
   });
   const [hx, hy] = rotHandle(it), [sx, sy] = toS(hx, hy);
-  c.fillStyle = '#e8b04a'; c.beginPath(); c.arc(sx, sy, 5.5, 0, 7); c.fill();
+  c.fillStyle = '#e8b04a'; c.beginPath(); c.arc(sx, sy, touch ? 9 : 5.5, 0, 7); c.fill();
   c.strokeStyle = '#141519'; c.lineWidth = 1.5; c.stroke();
 }
 
