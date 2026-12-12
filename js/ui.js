@@ -1,9 +1,9 @@
 import { S, on, emit, checkpoint, getItem, cameras, castMembers, removeItem, duplicateItem, pose, setTransform, keyNow, keyAtTime, upsertKey, undo, redo, setScene, newScene } from './state.js';
 import { DEFS, CATS } from './catalog.js';
-import { centerWorld, placeNew, setTool, fitView, zoomBy, drawIcon, planPNG, finishWalls } from './plan.js';
+import { centerWorld, placeNew, freeSpot, setTool, fitView, zoomBy, drawIcon, planPNG, finishWalls } from './plan.js';
 import { activeCam, checks, snapshot, setMode, getMode, shotFor } from './viewfinder.js';
 import { TEMPLATES } from './templates.js';
-import { el, fmtLen, clamp, normAng } from './util.js';
+import { el, fmtLen, clamp, normAng, LENSES } from './util.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -25,6 +25,8 @@ export function initUI() {
     renderTimeline();
     scheduleChecks();
     $('#scene-name').value = S.scene.name;
+    $('#plan-empty').classList.toggle('on', !S.scene.items.length && S.tool === 'select');
+    if (what === 'time' || what === 'move') { const ac = activeCam(); $('#vf-lens').textContent = ac ? Math.round(pose(ac).focal ?? ac.p.focal) + 'mm' : '—'; }
     $('#btn-undo').disabled = !S.undo.length; $('#btn-redo').disabled = !S.redo.length;
   });
 }
@@ -54,6 +56,7 @@ function buildLibrary() {
           const p = pose(cast[cast.length - 1]), a = Math.random() * Math.PI * 2;
           x = p.x + Math.cos(a) * 7; y = p.y + Math.sin(a) * 7;
         } else { x += (Math.random() - 0.5) * 4; y += (Math.random() - 0.5) * 4; }
+        [x, y] = freeSpot(d.type, x, y);
         placeNew(d.type, x, y);
         if (isMobile()) { setView('plan'); toast(`${d.label} added — drag it into place`); }
       });
@@ -354,6 +357,18 @@ function buildViewfinderBar() {
   $('#vf-mode-orbit').onclick = () => { setMode('orbit'); renderVfMode(); };
   $('#vf-thirds').onclick = (e) => { $('.vf-thirds').classList.toggle('on'); e.currentTarget.classList.toggle('on'); };
   $('#vf-shot').onclick = addShot;
+  const stepLens = (dir) => {
+    const c = activeCam(); if (!c) return toast('Add a camera first');
+    const cur = Math.round(pose(c).focal ?? c.p.focal);
+    const next = dir > 0 ? LENSES.find((l) => l > cur) : [...LENSES].reverse().find((l) => l < cur);
+    if (!next) return;
+    checkpoint(); c.p.focal = next; if (c.keys?.length) setTransform(c, { focal: next });
+    emit('change');
+  };
+  $('#vf-lens-down').onclick = () => stepLens(-1);
+  $('#vf-lens-up').onclick = () => stepLens(1);
+  $('#vf-full').onclick = () => document.body.classList.toggle('vf-full');
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('vf-full'); });
   renderVfMode();
 }
 function renderVfMode() {
@@ -367,6 +382,7 @@ function renderCamSelect() {
   for (const c of cams) s.append(el('option', { value: c.id }, c.name));
   s.value = ac?.id || '';
   s.disabled = !cams.length;
+  $('#vf-lens').textContent = ac ? Math.round(pose(ac).focal ?? ac.p.focal) + 'mm' : '—';
 }
 
 /* ------------------------------------------------------------------ */
@@ -466,6 +482,7 @@ function buildTimeline() {
   const len = $('#tl-len');
   let snap; len.addEventListener('focus', () => (snap = JSON.stringify(S.scene)));
   len.addEventListener('change', () => { checkpoint(snap); S.scene.length = clamp(+len.value || 12, 1, 600); emit('change'); });
+  new ResizeObserver(() => renderTimeline()).observe($('#tl-ruler'));
   const area = $('#tl-area');
   const scrub = (e) => { const r = $('#tl-ruler').getBoundingClientRect(); S.time = clamp(((e.clientX - r.left) / r.width) * S.scene.length, 0, S.scene.length); emit('time'); };
   area.addEventListener('pointerdown', (e) => {
@@ -495,7 +512,8 @@ function renderTimeline() {
   const len = $('#tl-len'); if (document.activeElement !== len) len.value = S.scene.length;
   const L = S.scene.length;
   const ruler = $('#tl-ruler');
-  const step = L <= 15 ? 1 : L <= 40 ? 5 : L <= 120 ? 10 : 30;
+  const rw = ruler.clientWidth || 300;
+  const step = [1, 2, 5, 10, 15, 30, 60, 120].find((st) => rw / (L / st) >= 34) || 120;
   const sig = L + ':' + step;
   if (ruler.dataset.sig !== sig) {
     ruler.dataset.sig = sig; ruler.innerHTML = '';
@@ -503,24 +521,31 @@ function renderTimeline() {
   }
   const rows = $('#tl-rows');
   const anim = S.scene.items.filter((i) => DEFS[i.type].anim);
-  rows.innerHTML = '';
-  if (!anim.length) rows.append(el('div', { class: 'tl-empty' }, 'Add an actor, camera or car to animate it. Move it, press ◆ Set key, move the playhead, move it again.'));
-  for (const it of anim) {
-    const col = it.p.color || '#e8b04a';
-    const row = el('div', { class: 'tl-row' + (it.id === S.sel ? ' on' : '') },
-      el('div', { class: 'tl-name', onclick: () => { S.sel = it.id; emit('select'); } }, el('i', { class: 'dot', style: `background:${col}` }), it.name));
-    const track = el('div', { class: 'tl-track' });
-    const ks = it.keys || [];
-    if (ks.length > 1) track.append(el('div', { class: 'tl-span', style: `left:${(ks[0].t / L) * 100}%;width:${((ks[ks.length - 1].t - ks[0].t) / L) * 100}%;background:${col}` }));
-    for (const k of ks) {
-      const kd = el('div', { class: 'kd' + (Math.abs(k.t - S.time) < 0.04 ? ' cur' : ''), style: `left:${(k.t / L) * 100}%;--c:${col}`, title: `${k.t.toFixed(2)}s — drag to retime` });
-      kd.addEventListener('pointerdown', (e) => { e.stopPropagation(); S.sel = it.id; S.time = k.t; keyDrag = { it, k, snap: JSON.stringify(S.scene), moved: false }; emit('select'); });
-      track.append(kd);
+  // rebuild rows only when their content changed (not on every playback frame)
+  const rsig = JSON.stringify([L, S.sel, anim.map((i) => [i.id, i.name, i.p.color, i.keys])]);
+  if (rows.dataset.sig !== rsig) {
+    rows.dataset.sig = rsig;
+    rows.innerHTML = '';
+    if (!anim.length) rows.append(el('div', { class: 'tl-empty' }, 'Add an actor, camera or car to animate it. Move it, press ◆ Set key, move the playhead, move it again.'));
+    for (const it of anim) {
+      const col = it.p.color || '#e8b04a';
+      const row = el('div', { class: 'tl-row' + (it.id === S.sel ? ' on' : '') },
+        el('div', { class: 'tl-name', onclick: () => { S.sel = it.id; emit('select'); } }, el('i', { class: 'dot', style: `background:${col}` }), it.name));
+      const track = el('div', { class: 'tl-track' });
+      const ks = it.keys || [];
+      if (ks.length > 1) track.append(el('div', { class: 'tl-span', style: `left:${(ks[0].t / L) * 100}%;width:${((ks[ks.length - 1].t - ks[0].t) / L) * 100}%;background:${col}` }));
+      for (const k of ks) {
+        const kd = el('div', { class: 'kd', style: `left:${(k.t / L) * 100}%;--c:${col}`, title: `${k.t.toFixed(2)}s — drag to retime` });
+        kd._t = () => k.t;
+        kd.addEventListener('pointerdown', (e) => { e.stopPropagation(); S.sel = it.id; S.time = k.t; keyDrag = { it, k, snap: JSON.stringify(S.scene), moved: false }; emit('select'); });
+        track.append(kd);
+      }
+      row.append(track);
+      rows.append(row);
     }
-    row.append(track);
-    rows.append(row);
   }
-  $('#tl-head').style.left = `calc(var(--tl-name) + (100% - var(--tl-name)) * ${S.time / L})`;
+  rows.querySelectorAll('.kd').forEach((kd) => kd.classList.toggle('cur', Math.abs(kd._t() - S.time) < 0.04));
+  $('#tl-head').style.left = `calc(var(--tl-name) + (100% - var(--tl-name) - 8px) * ${S.time / L})`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -602,10 +627,20 @@ export function setView(v) {
   $$('.mnav button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   if (v === 'plan') requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
+function buildEmpty() {
+  $$('#plan-empty [data-pe]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.pe;
+    if (TEMPLATES[k]) loadTemplate(k);
+    else if (k === 'walls') setTool('wall');
+    else if (k === 'actor') { const [x, y] = centerWorld(); placeNew('man', x, y); }
+  }));
+}
 function buildMobile() {
+  buildEmpty();
   document.body.dataset.mview = 'plan';
   $$('.mnav button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   mq.addEventListener('change', () => { setView('plan'); setTimeout(fitView, 80); });
+  window.matchMedia('(orientation: landscape)').addEventListener('change', () => setTimeout(fitView, 200));
 }
 function renderSelBar() {
   const bar = $('#sel-bar');
@@ -625,12 +660,13 @@ function renderSelBar() {
   if (!it) return;
   const rot = (d) => () => { checkpoint(); setTransform(it, { rot: normAng(pose(it).rot + d) }); emit('change'); };
   const canRot = it.x1 == null && it.type !== 'label';
-  bar.append(
-    el('span', { class: 'sb-name' }, it.type === 'label' ? it.p.text : it.name),
+  bar.append(el('span', { class: 'sb-name' }, it.type === 'label' ? it.p.text : it.name),
+    el('div', { class: 'sb-btns' }, [
     canRot ? el('button', { class: 'btn icon sm', title: 'Rotate left 15°', onclick: rot(-15) }, '⟲') : null,
     canRot ? el('button', { class: 'btn icon sm', title: 'Rotate right 15°', onclick: rot(15) }, '⟳') : null,
     it.type === 'camera' ? el('button', { class: 'btn sm', onclick: () => { S.scene.settings.activeCam = it.id; setMode('cam'); renderVfMode(); emit('select'); setView('vf'); } }, 'View') : null,
+    DEFS[it.type].anim ? el('button', { class: 'btn sm', title: 'Set a key at the playhead', onclick: () => { checkpoint(); keyNow(it); emit('change'); toast(`Key set for ${it.name} at ${S.time.toFixed(1)}s`); } }, '◆ Key') : null,
     el('button', { class: 'btn sm', onclick: () => { setView('info'); $$('.tab')[0].click(); } }, 'Edit'),
     el('button', { class: 'btn icon sm', title: 'Duplicate', onclick: () => duplicateItem(it.id) }, '⧉'),
-    el('button', { class: 'btn icon sm danger', title: 'Delete', onclick: () => removeItem(it.id) }, '✕'));
+    el('button', { class: 'btn icon sm danger', title: 'Delete', onclick: () => removeItem(it.id) }, '✕')].filter(Boolean)));
 }

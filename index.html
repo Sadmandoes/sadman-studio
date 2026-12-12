@@ -7,6 +7,23 @@
   <meta name="description" content="Sadman Studio: plan your shoot on an overhead floor plan, look through every camera in 3D, animate the blocking and build a storyboard — free, in your browser.">
   <meta name="theme-color" content="#0e0e11">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sadman Studio">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sadman Studio — plan your shoot in the browser">
+  <meta property="og:description" content="Floor plan, 3D viewfinder for every lens, blocking timeline, shot list and storyboard. Free, no sign-up.">
+  <meta property="og:url" content="https://sadmandoes.github.io/sadman-studio/">
+  <meta property="og:image" content="https://sadmandoes.github.io/sadman-studio/icons/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Sadman Studio — plan your shoot in the browser">
+  <meta name="twitter:description" content="Floor plan, 3D viewfinder, blocking timeline, shot list and storyboard. Free, no sign-up.">
+  <meta name="twitter:image" content="https://sadmandoes.github.io/sadman-studio/icons/og-image.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -68,7 +85,23 @@
 
     <section class="center">
       <div id="plan-tools" class="plan-tools"></div>
-      <div class="plan-wrap"><canvas id="plan"></canvas></div>
+      <div class="plan-wrap"><canvas id="plan"></canvas>
+        <div id="plan-empty" class="plan-empty">
+          <div class="pe-card">
+            <h3>Start your plan</h3>
+            <p>Load a ready-made set, or build your own: draw the room, then add cast, cameras and lights.</p>
+            <div class="pe-row">
+              <button class="btn primary" data-pe="living">Living room</button>
+              <button class="btn" data-pe="interview">Interview</button>
+              <button class="btn" data-pe="street">Street</button>
+            </div>
+            <div class="pe-row">
+              <button class="btn ghost" data-pe="walls">✎ Draw walls</button>
+              <button class="btn ghost" data-pe="actor">+ Add an actor</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div id="sel-bar" class="sel-bar"></div>
       <div class="plan-foot">
         <span id="plan-hint" class="hint"></span>
@@ -87,16 +120,23 @@
           <select id="vf-cam" aria-label="Camera"></select>
           <div class="seg">
             <button id="vf-mode-cam" class="on" title="Look through the camera">Lens</button>
-            <button id="vf-mode-orbit" title="Fly around the whole set">Set 3D</button>
+            <button id="vf-mode-orbit" title="Fly around the whole set in 3D">3D</button>
           </div>
-          <button id="vf-thirds" class="btn icon sm" title="Rule of thirds">#</button>
+          <div class="lens-step" title="Change lens">
+            <button id="vf-lens-down" aria-label="Wider lens">−</button><span id="vf-lens">—</span><button id="vf-lens-up" aria-label="Longer lens">+</button>
+          </div>
           <button id="vf-shot" class="btn primary sm" title="Add this frame to the shot list">+ Shot</button>
         </div>
         <div id="vf" class="vf">
           <div class="vf-canvas"></div>
           <div class="vf-thirds"></div>
           <div class="vf-hud"></div>
+          <div class="vf-tools">
+  <button id="vf-thirds" class="btn icon sm" title="Rule of thirds">#</button>
+  <button id="vf-full" class="btn icon sm" title="Fullscreen viewfinder" aria-label="Fullscreen viewfinder"><svg viewBox="0 0 20 20" width="14" height="14"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+          </div>
           <div class="vf-empty">Add a camera to see through it</div>
+          <div class="vf-rotate">↻ Turn your phone sideways for a bigger frame</div>
         </div>
       </div>
       <div class="panel tabs-panel">

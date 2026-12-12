@@ -12,7 +12,8 @@
 - **Timeline.** Set keyframes to animate actors walking, cars arriving, dolly moves and zooms, then play the scene back.
 - **Shot list and storyboard.** Grab frames from the viewfinder, add notes, reorder them, and print the storyboard or save it as a PDF.
 - **Checks.** Flags crew gear that's in frame, cameras with no cast in shot, and cameras that cross the 180° line.
-- **Works on phones.** Bottom tabs switch between Plan, Camera, Add and Edit. Pinch to zoom, use two fingers to pan, and tap an item for quick rotate, duplicate and delete buttons.
+- **Works on phones and tablets.** Bottom tabs switch between Plan, Camera, Add and Edit; held sideways, the tabs move to a side rail. Pinch to zoom, use two fingers to pan, and tap an item for rotate, key, duplicate and delete buttons. The viewfinder has a fullscreen mode and quick lens buttons.
+- **Install it like an app.** Use "Add to Home Screen" on a phone or "Install" in Chrome or Edge on a computer. Once it has been opened, it also works offline, which helps when you're on location with no signal.
 - **Your data stays local.** Scenes autosave in your browser. Save and open `.sadman.json` files to keep or share them. You can also export the plan as a PNG and viewfinder stills at 1920 px.
 
 ## Shortcuts

@@ -57,6 +57,7 @@ function resize() {
   cv.width = W * dpr; cv.height = H * dpr;
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
   dirty = true;
+  if (pendingFit) fitView();
 }
 
 export function placeNew(type, x, y) {
@@ -76,10 +77,35 @@ export function placeNew(type, x, y) {
 }
 const round = (v, g) => Math.round(v / g) * g;
 
+/** Nearest spot to (x, y) where an item of this type doesn't sit on top of another one. */
+export function freeSpot(type, x, y) {
+  const d = DEFS[type];
+  if (d.flat || d.snapWall || d.cat === 'props') return [x, y];
+  const [w, h] = d.size ? d.size({ type, p: d.defaults }) : [1, 1];
+  const r = Math.max(w, h) / 2;
+  const others = S.scene.items.filter((i) => i.x1 == null && !['label', 'rug'].includes(i.type) && !DEFS[i.type].flat).map((i) => {
+    const p = pose(i), [iw, ih] = itemSize(i); return [p.x, p.y, Math.max(iw, ih) / 2];
+  });
+  const free = (cx, cy) => others.every(([ox, oy, or]) => Math.hypot(cx - ox, cy - oy) >= r + or + 0.3);
+  if (free(x, y)) return [x, y];
+  for (let ring = 1; ring < 25; ring++) {
+    const rad = ring * 1.5, n = Math.max(6, Math.round(rad * 2.5));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + ring;
+      const cx = x + Math.cos(a) * rad, cy = y + Math.sin(a) * rad;
+      if (free(cx, cy)) return [cx, cy];
+    }
+  }
+  return [x, y];
+}
+
 /* ------------------------------------------------------------------ */
 /* Fit / zoom                                                          */
 /* ------------------------------------------------------------------ */
+let pendingFit = false;
 export function fitView() {
+  if (W < 120 || H < 120) { pendingFit = true; return; } // not laid out yet: fit once it is
+  pendingFit = false;
   const b = bounds();
   if (!b) { view.s = 22; view.ox = W / 2; view.oy = H / 2; dirty = true; return; }
   const pad = 60;
