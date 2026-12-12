@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sadman Studio — Shot Planner</title>
+  <meta name="description" content="Sadman Studio: plan your shoot on an overhead floor plan, look through every camera in 3D, animate the blocking and build a storyboard — free, in your browser.">
+  <meta name="theme-color" content="#0e0e11">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <button id="logo" class="logo" title="About Sadman Studio">
+      <svg viewBox="0 0 32 32" class="mark" aria-hidden="true">
+        <circle cx="16" cy="16" r="14" fill="none" stroke="#e8b04a" stroke-width="2"/>
+        <path d="M16 2 L22 14 M30 16 L18 22 M16 30 L10 18 M2 16 L14 10" stroke="#d7263d" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="4" fill="#d7263d"/>
+      </svg>
+      <span class="word"><b>SADMAN</b><i>STUDIO</i></span>
+    </button>
+    <div class="file-wrap">
+      <button id="btn-file" class="btn">File ▾</button>
+      <div id="file-menu" class="menu">
+        <button data-act="new">New scene</button>
+        <button data-act="open">Open scene file…</button>
+        <button data-act="save">Save scene file <kbd>Ctrl S</kbd></button>
+        <hr>
+        <button data-act="png">Export plan as PNG</button>
+        <button data-act="still">Export viewfinder still (1920px)</button>
+        <button data-act="board">Storyboard / print</button>
+        <hr>
+        <small>Templates</small>
+        <button data-act="tpl_living">Living room</button>
+        <button data-act="tpl_interview">Interview</button>
+        <button data-act="tpl_street">Street scene</button>
+      </div>
+      <input id="file-input" type="file" accept=".json,application/json" hidden>
+    </div>
+    <button id="btn-undo" class="btn icon" title="Undo (Ctrl Z)">↶</button>
+    <button id="btn-redo" class="btn icon" title="Redo (Ctrl Y)">↷</button>
+    <input id="scene-name" class="scene-name" aria-label="Scene name" value="Untitled scene">
+    <div class="spacer"></div>
+    <button id="btn-board" class="btn">Storyboard</button>
+    <button id="btn-help" class="btn icon" title="Shortcuts (?)">?</button>
+  </header>
+
+  <main class="app">
+    <aside class="left">
+      <div class="panel lib">
+        <div class="panel-h">Library <span class="muted">click or drag</span></div>
+        <div id="library-list" class="scroll"></div>
+      </div>
+      <div class="panel inv">
+        <div class="panel-h">Inventory <span id="inv-count" class="pill">0</span></div>
+        <div id="inventory" class="scroll"></div>
+      </div>
+    </aside>
+
+    <section class="center">
+      <div id="plan-tools" class="plan-tools"></div>
+      <div class="plan-wrap"><canvas id="plan"></canvas></div>
+      <div class="plan-foot">
+        <span id="plan-hint" class="hint"></span>
+        <div class="zoom">
+          <button id="zoom-out" class="btn icon" title="Zoom out">−</button>
+          <button id="zoom-fit" class="btn" title="Fit (F)">Fit</button>
+          <button id="zoom-in" class="btn icon" title="Zoom in">+</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="right">
+      <div class="panel vf-panel">
+        <div class="vf-bar">
+          <span class="rec"></span>
+          <select id="vf-cam" aria-label="Camera"></select>
+          <div class="seg">
+            <button id="vf-mode-cam" class="on" title="Look through the camera">Lens</button>
+            <button id="vf-mode-orbit" title="Fly around the whole set">Set 3D</button>
+          </div>
+          <button id="vf-thirds" class="btn icon sm" title="Rule of thirds">#</button>
+          <button id="vf-shot" class="btn primary sm" title="Add this frame to the shot list">+ Shot</button>
+        </div>
+        <div id="vf" class="vf">
+          <div class="vf-canvas"></div>
+          <div class="vf-thirds"></div>
+          <div class="vf-hud"></div>
+          <div class="vf-empty">Add a camera to see through it</div>
+        </div>
+      </div>
+      <div class="panel tabs-panel">
+        <nav class="tabs">
+          <button class="tab on" data-page="page-details">Details</button>
+          <button class="tab" data-page="page-shots">Shots <span id="shot-count" class="pill">0</span></button>
+          <button class="tab" data-page="page-checks">Checks <span id="check-count" class="pill">0</span></button>
+        </nav>
+        <div id="page-details" class="tab-page on scroll"><div id="details"></div></div>
+        <div id="page-shots" class="tab-page scroll"><div id="shots"></div></div>
+        <div id="page-checks" class="tab-page scroll"><div id="checks"></div></div>
+      </div>
+    </aside>
+
+    <footer class="timeline">
+      <div class="tl-ctrl">
+        <button id="tl-play" class="btn primary">Play</button>
+        <span id="tl-time" class="tl-time">0.0s</span>
+      </div>
+      <div id="tl-area" class="tl-area">
+        <div class="tl-ruler-row"><div class="tl-name-sp"></div><div id="tl-ruler" class="tl-ruler"></div></div>
+        <div id="tl-rows" class="tl-rows"></div>
+        <div id="tl-head" class="tl-head"></div>
+      </div>
+      <div class="tl-side">
+        <label>Length <input id="tl-len" type="number" min="1" max="600" step="1"> s</label>
+        <button id="tl-key" class="btn" title="Set key on selected (K)">◆ Set key</button>
+        <button id="tl-delkey" class="btn" title="Delete key at playhead">◇ Delete key</button>
+        <label class="chk"><input id="tl-loop" type="checkbox"> Loop</label>
+      </div>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <div class="small-screen">Sadman Studio is built for a laptop or desktop screen. Open it on a bigger display for the full planner.</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
